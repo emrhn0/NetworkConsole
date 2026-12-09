@@ -295,7 +295,7 @@ class _PingScreenState extends State<PingScreen> {
             c: c,
             child: SizedBox(
               height: 170,
-              child: _PingChart(targets: started, grid: c.lineSoft, textColor: c.inkGhost, accentInk: c.accentInk),
+              child: _PingChart(targets: started, grid: c.lineSoft, textColor: c.inkGhost, accentInk: c.accentInk, alarm: c.alarm),
             ),
           ),
           const SizedBox(height: 16),
@@ -450,8 +450,8 @@ class _PingTable extends StatelessWidget {
 
 class _PingChart extends StatelessWidget {
   final List<_Target> targets;
-  final Color grid, textColor, accentInk;
-  const _PingChart({required this.targets, required this.grid, required this.textColor, required this.accentInk});
+  final Color grid, textColor, accentInk, alarm;
+  const _PingChart({required this.targets, required this.grid, required this.textColor, required this.accentInk, required this.alarm});
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +477,7 @@ class _PingChart extends StatelessWidget {
         Expanded(
           child: CustomPaint(
             size: Size(w, h),
-            painter: _MultiSparkPainter(targets: targets, grid: grid, maxV: maxV),
+            painter: _MultiSparkPainter(targets: targets, grid: grid, maxV: maxV, alarm: alarm),
           ),
         ),
       ]);
@@ -487,9 +487,18 @@ class _PingChart extends StatelessWidget {
 
 class _MultiSparkPainter extends CustomPainter {
   final List<_Target> targets;
-  final Color grid;
+  final Color grid, alarm;
   final double maxV;
-  _MultiSparkPainter({required this.targets, required this.grid, required this.maxV});
+  _MultiSparkPainter({required this.targets, required this.grid, required this.maxV, required this.alarm});
+
+  void _dashed(Canvas canvas, Offset a, Offset b, Paint p) {
+    final len = (b - a).distance;
+    if (len == 0) return;
+    final dir = (b - a) / len;
+    for (double d = 0; d < len; d += 7) {
+      canvas.drawLine(a + dir * d, a + dir * (d + 3.5 < len ? d + 3.5 : len), p);
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -498,24 +507,57 @@ class _MultiSparkPainter extends CustomPainter {
       final y = size.height / 4 * i;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
+    // Outage bands: each run of lost replies becomes a red column with a solid strip on the baseline.
+    for (final t in targets) {
+      final samples = t.samples;
+      final dx = samples.length <= 1 ? 0.0 : size.width / (samples.length - 1);
+      final half = samples.length <= 1 ? size.width / 2 : dx / 2;
+      for (var i = 0; i < samples.length; i++) {
+        if (samples[i] != null) continue;
+        var j = i;
+        while (j + 1 < samples.length && samples[j + 1] == null) { j++; }
+        final l = (dx * i - half).clamp(0.0, size.width);
+        final r = (dx * j + half).clamp(0.0, size.width);
+        canvas.drawRect(Rect.fromLTRB(l, 0, r, size.height), Paint()..color = alarm.withValues(alpha: 0.10));
+        canvas.drawRect(Rect.fromLTRB(l, size.height - 3, r, size.height), Paint()..color = alarm.withValues(alpha: 0.85));
+        i = j;
+      }
+    }
     for (var ti = 0; ti < targets.length; ti++) {
       final samples = targets[ti].samples;
       if (samples.whereType<double>().isEmpty) continue;
       final color = _palette[ti % _palette.length];
       final path = Path();
-      final dx = samples.length <= 1 ? 0.0 : size.width / (samples.length - 1).clamp(1, 1 << 30);
-      bool started = false;
-      double lastX = 0, lastY = size.height;
+      final dx = samples.length <= 1 ? 0.0 : size.width / (samples.length - 1);
+      final dashPaint = Paint()..color = color.withValues(alpha: 0.55)..strokeWidth = 1.5..strokeCap = StrokeCap.round;
+      Offset? prev;
+      bool gap = false;
       for (var i = 0; i < samples.length; i++) {
         final v = samples[i];
-        if (v == null) { started = false; continue; }
-        final x = dx * i;
-        final y = size.height - (v / maxV) * size.height;
-        if (!started) { path.moveTo(x, y); started = true; } else { path.lineTo(x, y); }
-        lastX = x; lastY = y;
+        if (v == null) { gap = true; continue; }
+        final pt = Offset(dx * i, size.height - (v / maxV) * size.height);
+        if (prev == null) {
+          path.moveTo(pt.dx, pt.dy);
+        } else if (gap) {
+          // Bridge the outage with a dashed line so the trace keeps going.
+          _dashed(canvas, prev, pt, dashPaint);
+          path.moveTo(pt.dx, pt.dy);
+          canvas.drawCircle(pt, 2, Paint()..color = color);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+        prev = pt;
+        gap = false;
       }
       canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2..strokeJoin = StrokeJoin.round..strokeCap = StrokeCap.round);
-      canvas.drawCircle(Offset(lastX, lastY), 3.2, Paint()..color = color);
+      if (gap) {
+        // Currently down: carry the trace to "now" and mark it red.
+        final now = Offset(dx * (samples.length - 1), prev!.dy);
+        _dashed(canvas, prev, now, dashPaint);
+        canvas.drawCircle(now, 4, Paint()..color = alarm..style = PaintingStyle.stroke..strokeWidth = 2);
+      } else {
+        canvas.drawCircle(prev!, 3.2, Paint()..color = color);
+      }
     }
   }
 
