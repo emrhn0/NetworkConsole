@@ -35,28 +35,51 @@ const Map<int, String> kPortService = {
   9200: 'Elasticsearch', 9443: 'HTTPS alt', 10000: 'Webmin', 27017: 'MongoDB',
 };
 
+/// Connect timeout for a target that answered ping in [rttMs] (null: no
+/// answer). An open port answers within about one round trip, so waiting
+/// longer only slows the scan: Windows keeps retrying closed ports for ~1 s.
+Duration scanTimeout(num? rttMs) => Duration(
+    milliseconds: rttMs == null ? 600 : (rttMs * 3 + 150).clamp(200, 1500).round());
+
+// Windows socket errors meaning "this computer ran out of sockets/ports"
+// (WSAENOBUFS, WSAEADDRINUSE, WSAEADDRNOTAVAIL, WSAEMFILE).
+const _localExhaustion = {10055, 10048, 10049, 10024};
+
 /// TCP connect scan. Calls [onOpen] for each open port and [onDone] after
 /// each port; stops early when [cancelled] returns true.
+///
+/// [workers] caps how many connections are open at once. Thousands at once
+/// exhaust Windows' socket resources and can freeze the whole computer, so
+/// keep it in the hundreds; when Windows still runs short, the scan pauses
+/// and retries that port instead of counting it as closed.
 Future<void> scanPorts(
   InternetAddress addr,
   List<int> ports, {
   required bool Function() cancelled,
   required void Function(int port, int ms) onOpen,
   required void Function() onDone,
-  int workers = 600,
-  Duration timeout = const Duration(milliseconds: 900),
+  int workers = 500,
+  Duration timeout = const Duration(milliseconds: 600),
 }) async {
   var next = 0;
   Future<void> worker() async {
     while (next < ports.length && !cancelled()) {
       final port = ports[next++];
-      final sw = Stopwatch()..start();
-      try {
-        final s = await Socket.connect(addr, port, timeout: timeout);
-        s.destroy();
-        if (!cancelled()) onOpen(port, sw.elapsedMilliseconds);
-      } catch (_) {
-        // closed, filtered or timed out
+      for (var attempt = 0; attempt < 5; attempt++) {
+        final sw = Stopwatch()..start();
+        try {
+          final s = await Socket.connect(addr, port, timeout: timeout);
+          s.destroy();
+          if (!cancelled()) onOpen(port, sw.elapsedMilliseconds);
+        } on SocketException catch (e) {
+          if (_localExhaustion.contains(e.osError?.errorCode) && !cancelled()) {
+            await Future.delayed(const Duration(milliseconds: 500));
+            continue;
+          }
+        } catch (_) {
+          // closed, filtered or timed out
+        }
+        break;
       }
       if (!cancelled()) onDone();
     }

@@ -13,6 +13,13 @@ void main() {
     expect(parsePorts(''), isNull);
   });
 
+  test('scanTimeout follows ping', () {
+    expect(scanTimeout(1).inMilliseconds, 200);
+    expect(scanTimeout(100).inMilliseconds, 450);
+    expect(scanTimeout(5000).inMilliseconds, 1500);
+    expect(scanTimeout(null).inMilliseconds, 600);
+  });
+
   test('scanPorts finds a listening port', () async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((s) => s.destroy());

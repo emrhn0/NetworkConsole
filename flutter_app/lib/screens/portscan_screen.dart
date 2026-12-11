@@ -46,7 +46,10 @@ class _PortScanScreenState extends State<PortScanScreen> {
     _clock..reset()..start();
     // One repaint every 200 ms instead of one per port.
     _tick = Timer.periodic(const Duration(milliseconds: 200), (_) { if (mounted) setState(() {}); });
+    final ping = await state.agent.get('/api/ping', {'host': addr.address, 'timeout': '1000'});
+    if (tk != _token || !mounted) return;
     await scanPorts(addr, ports,
+        timeout: scanTimeout(ping['ok'] == true ? ping['ms'] as num? : null),
         cancelled: () => tk != _token || !mounted,
         onOpen: (p, ms) => _open[p] = ms,
         onDone: () => _done++);
