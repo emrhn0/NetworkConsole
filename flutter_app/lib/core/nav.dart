@@ -17,6 +17,7 @@ const List<NavItem> kTools = [
   NavItem('cert', 'Certificate', Icons.verified_user),
   NavItem('http', 'HTTP', Icons.bolt),
   NavItem('sweep', 'IP Scan', Icons.radar),
+  NavItem('portscan', 'Port Scan', Icons.lan),
   NavItem('subnet', 'Subnet', Icons.grid_view),
   NavItem('urlcheck', 'URL Check', Icons.search),
 ];
@@ -29,7 +30,7 @@ const List<NavItem> kAdvancedTools = [
 
 const Map<String, String> kToolLabel = {
   'ping': 'Ping', 'trace': 'Trace', 'telnet': 'Telnet', 'dns': 'DNS',
-  'cert': 'Certificate', 'http': 'HTTP', 'sweep': 'IP Scan', 'subnet': 'Subnet',
+  'cert': 'Certificate', 'http': 'HTTP', 'sweep': 'IP Scan', 'portscan': 'Port Scan', 'subnet': 'Subnet',
   'urlcheck': 'URL Check', 'snmp': 'SNMP', 'wol': 'Wake-on-LAN',
   'settings': 'Settings', 'dashboard': 'Dashboard',
 };

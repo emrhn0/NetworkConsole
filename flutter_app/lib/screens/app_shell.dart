@@ -17,6 +17,7 @@ import 'dns_screen.dart';
 import 'cert_screen.dart';
 import 'http_screen.dart';
 import 'sweep_screen.dart';
+import 'portscan_screen.dart';
 import 'subnet_screen.dart';
 import 'urlcheck_screen.dart';
 import 'snmp_screen.dart';
@@ -31,7 +32,7 @@ class AppShell extends StatefulWidget {
 }
 
 const List<String> _viewOrder = [
-  'dashboard', 'ping', 'trace', 'telnet', 'dns', 'cert', 'http', 'sweep', 'subnet', 'urlcheck',
+  'dashboard', 'ping', 'trace', 'telnet', 'dns', 'cert', 'http', 'sweep', 'portscan', 'subnet', 'urlcheck',
   'snmp', 'wol', 'settings',
 ];
 
@@ -71,6 +72,7 @@ class _AppShellState extends State<AppShell> {
         const CertScreen(),
         const HttpScreen(),
         const SweepScreen(),
+        const PortScanScreen(),
         const SubnetScreen(),
         const UrlCheckScreen(),
         const SnmpScreen(),
